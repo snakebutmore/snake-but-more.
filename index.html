@@ -34,6 +34,9 @@ canvas{display:block;width:100%;max-width:400px;height:auto;margin:auto;backgrou
 .skin-card p{color:#b8c8bc;font-size:14px}
 #shopMessage{color:#39ff14;min-height:22px}
 .instructions{color:#b8c8bc;font-size:13px}
+#endlessRewards{margin:12px auto;padding:12px;background:#111b13;border:1px solid #d6a900;border-radius:12px;max-width:380px}
+#endlessRewards h3{color:#ffd700;margin:4px}
+.reward-line{font-size:13px;color:#d9e6da;margin:5px}
 #bossPanel{margin:10px auto;max-width:400px}
 #bossName{color:#ff5555;font-weight:bold;font-size:17px;margin:5px}
 #bossHealthOuter{height:17px;background:#401313;border:2px solid #ff5555;border-radius:20px;overflow:hidden}
@@ -60,6 +63,7 @@ footer{padding:20px;color:#78917e}
  <h3 style="color:#39ff14">🪙 Coins: <span id="menuCoins">0</span></h3>
  <button class="big-button" onclick="showGame()">▶ PLAY</button>
  <button class="big-button" onclick="showWorlds()">🌎 WORLDS</button>
+ <button class="big-button" onclick="showEndlessMode()">♾️ ENDLESS MODE</button>
  <button class="big-button" onclick="showShop()">🛒 SHOP</button>
  <p class="instructions">Best score: <span id="menuBest">0</span></p>
 </div>
@@ -70,7 +74,8 @@ footer{padding:20px;color:#78917e}
  <div class="stats">
   <span>Score: <span id="score">0</span></span>
   <span>Best: <span id="best">0</span></span>
-  <span>🪙 Coins: <span id="coins">0</span></span>\n  <span>🌎 Level: <span id="levelNumber">1</span></span>
+  <span>🪙 Coins: <span id="coins">0</span></span>\n  <span id="levelStat">🌎 Level: <span id="levelNumber">1</span></span>
+  <span id="endlessBossStat" class="hidden">👹 Bosses: <span id="endlessBossCount">0</span></span>
  </div>
 
  <div id="bossPanel" class="hidden">
@@ -89,6 +94,7 @@ footer{padding:20px;color:#78917e}
   <button id="nextLevelButton" class="big-button" onclick="buyNextLevel()">UNLOCK NEXT LEVEL</button>
  </div>
  <p id="powerStatus" class="instructions">⚡ Boosts: 0 | 🛡️ Shields: 0</p>
+ <div id="endlessRewards" class="hidden"><h3>♾️ ENDLESS REWARDS</h3><div id="endlessRewardList"></div></div>
 
  <button class="small-button" onclick="restartGame()">↻ RESTART</button>
  <button class="small-button" onclick="goHome()">⌂ MENU</button>
@@ -140,7 +146,8 @@ const skins=[
  {id:"rainbow",name:"Rainbow",cost:100,colors:["#ff3030","#ff9d00","#fff000","#39ff14","#00cfff","#a855f7"],icon:"🌈"},
  {id:"fire",name:"Fire",cost:150,colors:["#ff3300","#ff6600","#ffae00"],icon:"🔥"},
  {id:"ice",name:"Ice",cost:200,colors:["#00cfff","#8af4ff","#ffffff"],icon:"❄️"},
- {id:"electric",name:"Electric",cost:250,colors:["#a855f7","#e879f9","#38bdf8"],icon:"⚡"}
+ {id:"electric",name:"Electric",cost:250,colors:["#a855f7","#e879f9","#38bdf8"],icon:"⚡"},
+ {id:"golden",name:"Golden (Endless Exclusive)",cost:999999,colors:["#ffd700","#fff2a6","#d99a00"],icon:"👑"}
 ];
 
 const levels=[
@@ -168,6 +175,9 @@ let maxUnlockedLevel=Math.max(1,Number(localStorage.getItem("snakeMaxUnlockedLev
 let highestBossDefeatedLevel=Math.max(0,Number(localStorage.getItem("snakeHighestBossDefeatedLevel")||0));
 let currentLevel=Math.min(maxUnlockedLevel,Math.max(1,Number(localStorage.getItem("snakeCurrentLevel")||1)));
 let levelComplete=false;
+let gameMode="worlds";
+let endlessBossesDefeated=Number(localStorage.getItem("snakeEndlessBosses")||0);
+let endlessRewardsClaimed=JSON.parse(localStorage.getItem("snakeEndlessRewards")||"[]");
 
 if(!owned.includes("green"))owned.push("green");
 if(!owned.includes(selectedSkin))selectedSkin="green";
@@ -193,6 +203,8 @@ function saveInventory(){
  localStorage.setItem("snakeMaxUnlockedLevel",maxUnlockedLevel);
  localStorage.setItem("snakeHighestBossDefeatedLevel",highestBossDefeatedLevel);
  localStorage.setItem("snakeCurrentLevel",currentLevel);
+ localStorage.setItem("snakeEndlessBosses",endlessBossesDefeated);
+ localStorage.setItem("snakeEndlessRewards",JSON.stringify(endlessRewardsClaimed));
 }
 
 function showScreen(id){
@@ -202,8 +214,16 @@ function showScreen(id){
 }
 
 function showGame(){
+ gameMode="worlds";
  showScreen("gameScreen");
  restartGame();
+}
+
+function showEndlessMode(){
+ gameMode="endless";
+ showScreen("gameScreen");
+ restartGame();
+ document.getElementById("message").textContent="♾️ ENDLESS MODE! Every 10 apples brings a stronger boss. Good luck!";
 }
 
 function showWorlds(){
@@ -325,9 +345,11 @@ function updateStats(){
  document.getElementById("best").textContent=best;
  document.getElementById("coins").textContent=coins;
  document.getElementById("levelNumber").textContent=currentLevel;
+ document.getElementById("endlessBossCount").textContent=endlessBossesDefeated;
  document.getElementById("shopCoins").textContent=coins;
  document.getElementById("menuCoins").textContent=coins;
  document.getElementById("menuBest").textContent=best;
+ if(gameMode==="endless")renderEndlessRewards();
  const worldCoins=document.getElementById("worldCoins");
  if(worldCoins)worldCoins.textContent=coins;
  document.getElementById("powerStatus").textContent=
@@ -338,10 +360,51 @@ function updateStats(){
 
 function updateLevelDisplay(){
  const level=levels[currentLevel-1];
+ document.getElementById("levelStat").classList.toggle("hidden",gameMode==="endless");
+ document.getElementById("endlessBossStat").classList.toggle("hidden",gameMode!=="endless");
+ document.getElementById("endlessRewards").classList.toggle("hidden",gameMode!=="endless");
+ if(gameMode==="endless"){
+  document.getElementById("gameScreen").style.borderColor="#ffd700";
+  document.querySelector("#gameScreen h2").textContent="♾️ ENDLESS MODE";
+  document.getElementById("game").style.borderColor="#ffd700";
+  renderEndlessRewards();
+  return;
+ }
  document.getElementById("levelNumber").textContent=currentLevel;
  document.getElementById("gameScreen").style.borderColor=level.accent;
  document.querySelector("#gameScreen h2").textContent="🌎 "+level.name;
  document.getElementById("game").style.borderColor=level.accent;
+}
+
+function renderEndlessRewards(){
+ const rewards=[
+  {at:5,label:"🥇 Golden Snake Skin",done:owned.includes("golden")},
+  {at:10,label:"💰 500 Bonus Coins",done:endlessRewardsClaimed.includes("coins10")},
+  {at:15,label:"👑 Royal Crown",done:endlessRewardsClaimed.includes("crown15")},
+  {at:20,label:"🔥 Flaming Snake Trail",done:endlessRewardsClaimed.includes("trail20")}
+ ];
+ document.getElementById("endlessRewardList").innerHTML=rewards.map(r=>
+  `<div class="reward-line">${r.done?"✅":"🔒"} ${r.at} bosses — ${r.label} ${r.done?"(UNLOCKED)":""}</div>`
+ ).join("");
+}
+
+function grantEndlessRewards(){
+ const notices=[];
+ if(endlessBossesDefeated>=5&&!owned.includes("golden")){
+  owned.push("golden"); notices.push("🥇 GOLDEN SNAKE SKIN UNLOCKED!");
+ }
+ if(endlessBossesDefeated>=10&&!endlessRewardsClaimed.includes("coins10")){
+  coins+=500; endlessRewardsClaimed.push("coins10"); notices.push("💰 500 BONUS COINS!");
+ }
+ if(endlessBossesDefeated>=15&&!endlessRewardsClaimed.includes("crown15")){
+  endlessRewardsClaimed.push("crown15"); notices.push("👑 ROYAL CROWN UNLOCKED!");
+ }
+ if(endlessBossesDefeated>=20&&!endlessRewardsClaimed.includes("trail20")){
+  endlessRewardsClaimed.push("trail20"); notices.push("🔥 FLAMING SNAKE TRAIL UNLOCKED!");
+ }
+ saveInventory();
+ renderEndlessRewards();
+ return notices;
 }
 
 function buyNextLevel(){
@@ -410,8 +473,9 @@ function renderShop(){
    <h3>${skin.name}</h3>
    <p>${skin.cost===0?"FREE":skin.cost+" coins"}</p>
    <button class="small-button" ${selected||(!isOwned&&coins<skin.cost)?"disabled":""}>
-    ${selected?"SELECTED":isOwned?"EQUIP":"BUY"}
+    ${selected?"SELECTED":isOwned?"EQUIP":skin.id==="golden"?"UNLOCK AT 5 ENDLESS BOSSES":"BUY"}
    </button>`;
+  if(skin.id==="golden"&&!isOwned)card.querySelector("button").disabled=true;
   card.querySelector("button").addEventListener("click",()=>buySkin(skin.id));
   gridElement.appendChild(card);
  });
@@ -651,13 +715,15 @@ function hitWall(wallIndex){
 function startBoss(){
  if(boss)return;
 
- const type=bossTypes[(currentLevel-1)%bossTypes.length];
+ const bossIndex=gameMode==="endless"?endlessBossesDefeated:currentLevel-1;
+ const type=bossTypes[bossIndex%bossTypes.length];
+ const bossHp=gameMode==="endless"?10+endlessBossesDefeated*2:10+(currentLevel-1)*2;
 
  boss={
   x:Math.floor(cells/2),
   y:Math.floor(cells/2),
-  health:10+(currentLevel-1)*2,
-  maxHealth:10+(currentLevel-1)*2,
+  health:bossHp,
+  maxHealth:bossHp,
   name:type.name,
   icon:type.icon,
   reward:type.reward,
@@ -682,7 +748,7 @@ function startBoss(){
 
  updateBossBar();
  document.getElementById("message").textContent=
-  "⚠️ BOSS INCOMING! Collect 10 RED ORBS to defeat "+boss.name+"!";
+  "⚠️ BOSS INCOMING! Collect "+bossHp+" RED ORBS to defeat "+boss.name+"!";
  draw();
 }
 
@@ -779,6 +845,22 @@ function defeatBoss(){
   });
  }
 
+ if(gameMode==="endless"){
+  endlessBossesDefeated++;
+  const rewardNotices=grantEndlessRewards();
+  food=emptyCell();
+  levelComplete=false;
+  clearInterval(timer);
+  timer=null;
+  started=false;
+  document.getElementById("levelCompletePanel").classList.add("hidden");
+  document.getElementById("message").textContent=
+   "🏆 BOSS "+endlessBossesDefeated+" DEFEATED! +"+reward+" COINS. "+
+   (rewardNotices.length?rewardNotices.join(" "):"Next boss will be stronger!")+" Press an arrow key to continue.";
+  updateStats();
+  draw();
+  return;
+ }
  food=null;
  levelComplete=true;
  clearInterval(timer);
@@ -1147,6 +1229,13 @@ function draw(){
   ctx.fillRect(w.x*grid+1,w.y*grid+1,18,18);
  });
 
+ // Flaming trail reward: glowing flame dots behind the snake.
+ if(endlessRewardsClaimed.includes("trail20")){
+  snake.slice(1).forEach((p,i)=>{
+   ctx.save();ctx.globalAlpha=Math.max(.12,.55-i*.035);ctx.fillStyle=i%2?"#ff8c00":"#ff3b18";
+   ctx.shadowColor="#ff4500";ctx.shadowBlur=12;ctx.beginPath();ctx.arc(p.x*grid+10,p.y*grid+10,7,0,Math.PI*2);ctx.fill();ctx.restore();
+  });
+ }
  // Snake skin.
  const skin=skins.find(s=>s.id===selectedSkin)||skins[0];
 
@@ -1154,6 +1243,9 @@ function draw(){
   ctx.fillStyle=skin.colors[i%skin.colors.length];
   ctx.fillRect(p.x*grid+1,p.y*grid+1,18,18);
  });
+ if(endlessRewardsClaimed.includes("crown15")){
+  const h=snake[0];ctx.font="16px Arial";ctx.textAlign="center";ctx.fillText("👑",h.x*grid+10,h.y*grid+2);
+ }
 
  // Bomb in front of snake.
  if(bombReady){
