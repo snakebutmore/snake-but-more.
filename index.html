@@ -113,6 +113,7 @@ footer{padding:20px;color:#78917e}
  <h2>🌎 CHOOSE YOUR WORLD</h2>
  <p>Unlock new worlds with coins. You can replay any world you have unlocked!</p>
  <h3 style="color:#39ff14">🪙 Your coins: <span id="worldCoins">0</span></h3>
+ <p id="worldMessage" style="color:#ffcc66;min-height:22px"></p>
  <div id="worldGrid" class="world-grid"></div>
  <button class="big-button" onclick="showScreen('mainMenu');updateStats()">← BACK TO MENU</button>
 </div>
@@ -164,6 +165,7 @@ let boostCharges=Number(localStorage.getItem("snakeBoosts")||0);
 let shieldCharges=Number(localStorage.getItem("snakeShields")||0);
 let unlockedPowers=JSON.parse(localStorage.getItem("snakeUnlockedPowers")||"[]");
 let maxUnlockedLevel=Math.max(1,Number(localStorage.getItem("snakeMaxUnlockedLevel")||1));
+let highestBossDefeatedLevel=Math.max(0,Number(localStorage.getItem("snakeHighestBossDefeatedLevel")||0));
 let currentLevel=Math.min(maxUnlockedLevel,Math.max(1,Number(localStorage.getItem("snakeCurrentLevel")||1)));
 let levelComplete=false;
 
@@ -189,6 +191,7 @@ function saveInventory(){
  localStorage.setItem("snakeSkin",selectedSkin);
  localStorage.setItem("snakeUnlockedPowers",JSON.stringify(unlockedPowers));
  localStorage.setItem("snakeMaxUnlockedLevel",maxUnlockedLevel);
+ localStorage.setItem("snakeHighestBossDefeatedLevel",highestBossDefeatedLevel);
  localStorage.setItem("snakeCurrentLevel",currentLevel);
 }
 
@@ -210,21 +213,34 @@ function showWorlds(){
 
 function renderWorlds(){
  document.getElementById("worldCoins").textContent=coins;
+ const message=document.getElementById("worldMessage");
+ message.textContent="";
  const grid=document.getElementById("worldGrid");
  grid.innerHTML="";
  levels.forEach((level,index)=>{
   const number=index+1;
   const unlocked=number<=maxUnlockedLevel;
   const selected=number===currentLevel;
+  const bossGatePassed=(number===1)||(highestBossDefeatedLevel>=number-1);
   const card=document.createElement("div");
   card.className="world-card";
   card.style.borderColor=level.accent;
-  card.innerHTML=`<h3 style="color:${level.accent}">${unlocked?"🌎":"🔒"} WORLD ${number}: ${level.name}</h3><p>${unlocked?(selected?"Currently selected":"Unlocked — ready to play"):("Unlock for "+level.unlockCost+" coins")}</p><button class="small-button" ${(!unlocked&&coins<level.unlockCost)?"disabled":""}>${selected?"SELECTED":(unlocked?"SELECT WORLD":"🔓 UNLOCK — "+level.unlockCost+" COINS")}</button>`;
+  let description=unlocked?(selected?"Currently selected":"Unlocked — ready to play"):
+   (!bossGatePassed?"🔒 Beat the World "+(number-1)+" boss first":"Unlock for "+level.unlockCost+" coins");
+  let buttonText=selected?"SELECTED":(unlocked?"SELECT WORLD":(!bossGatePassed?"🔒 BEAT PREVIOUS BOSS FIRST":"🔓 UNLOCK — "+level.unlockCost+" COINS"));
+  card.innerHTML=`<h3 style="color:${level.accent}">${unlocked?"🌎":"🔒"} WORLD ${number}: ${level.name}</h3><p>${description}</p><button class="small-button">${buttonText}</button>`;
   const button=card.querySelector("button");
   if(!selected){
    button.addEventListener("click",()=>{
     if(!unlocked){
-     if(coins<level.unlockCost)return;
+     if(!bossGatePassed){
+      message.textContent="You must beat the World "+(number-1)+" boss before you can unlock this world!";
+      return;
+     }
+     if(coins<level.unlockCost){
+      message.textContent="You need "+level.unlockCost+" coins to unlock this world. You have "+coins+".";
+      return;
+     }
      coins-=level.unlockCost;
      maxUnlockedLevel=Math.max(maxUnlockedLevel,number);
     }
@@ -237,7 +253,6 @@ function renderWorlds(){
   grid.appendChild(card);
  });
 }
-
 function showShop(){
  renderShop();
  showScreen("shopScreen");
@@ -332,6 +347,10 @@ function updateLevelDisplay(){
 function buyNextLevel(){
  if(currentLevel>=levels.length)return;
  const nextLevel=currentLevel+1;
+ if(highestBossDefeatedLevel<currentLevel){
+  document.getElementById("levelCompleteText").textContent="You must defeat the World "+currentLevel+" boss before unlocking the next world!";
+  return;
+ }
  const cost=levels[nextLevel-1].unlockCost;
  if(maxUnlockedLevel>=nextLevel){
   currentLevel=nextLevel;
@@ -735,6 +754,7 @@ function defeatBoss(){
  const reward=boss.reward;
  const defeatedName=boss.name;
 
+ highestBossDefeatedLevel=Math.max(highestBossDefeatedLevel,currentLevel);
  coins+=reward;
  score+=100;
  boss=null;
